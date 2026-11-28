@@ -2,6 +2,10 @@
 
 A 2D wizard duel across a void, controlled by spoken incantations. Wizards don't walk: they teleport between platforms.
 
+**Play online:** https://jshchong.github.io/voice-wizards.v1/ (Chrome or Edge; uses the browser's speech recognition).
+
+**Run locally** (needed for the Inworld recognizer):
+
 ```
 npm install
 npm start        # http://localhost:3000

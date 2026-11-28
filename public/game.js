@@ -1230,7 +1230,11 @@ recSel.addEventListener('change', () => {
   recSel.blur();
 });
 
-fetch('/api/config').then((r) => r.json()).then((cfg) => {
+// Relative URL so it also works when the game is hosted under a sub-path.
+fetch('api/config').then((r) => {
+  if (!r.ok) throw new Error('no server');
+  return r.json();
+}).then((cfg) => {
   const opt = recSel.querySelector('option[value="inworld"]');
   if (!cfg.inworld) {
     opt.disabled = true;
@@ -1244,7 +1248,16 @@ fetch('/api/config').then((r) => r.json()).then((cfg) => {
     }
   }
   refreshMicAvailability();
-}).catch(() => {});
+}).catch(() => {
+  // Static hosting (e.g. GitHub Pages): there is no game server, so no Inworld relay.
+  const opt = recSel.querySelector('option[value="inworld"]');
+  opt.disabled = true;
+  opt.textContent = 'Inworld (run the game locally)';
+  recHint.textContent = 'Using your browser’s speech recognition. Inworld needs the Node server: clone the repo and run npm start.';
+  recSel.value = 'browser';
+  voice = recognizers.browser;
+  refreshMicAvailability();
+});
 refreshMicAvailability();
 
 micBtn.addEventListener('click', () => {
