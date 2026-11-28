@@ -80,6 +80,17 @@ function drawPanel(ctx, f, x, y, right, K, title, t) {
     ctx.fillStyle = `rgba(255,214,90,${0.75 + 0.25 * Math.sin(t * 6)})`;
     ctx.fillText('✦ EMPOWERED', right ? nx - tw - 14 : nx + tw + 14, y + 13);
   }
+  if (f.crystalT > 0) {
+    // Mana crystal active: every spell costs 10 less until the timer runs out.
+    ctx.font = `700 17px ${FONT.name}`;
+    spacing(ctx, 3.5);
+    const tw = ctx.measureText(title).width; // same font as the name line, to sit right after it
+    ctx.font = `700 12px ${FONT.num}`;
+    spacing(ctx, 2);
+    const gap = f.empowered ? 120 : 14;
+    ctx.fillStyle = `rgba(127,240,255,${0.75 + 0.25 * Math.sin(t * 6)})`;
+    ctx.fillText(`◆ CRYSTAL −10 · ${Math.ceil(f.crystalT)}s`, right ? nx - tw - gap : nx + tw + gap, y + 13);
+  }
   ctx.restore();
 
   // --- HP frame
@@ -141,8 +152,9 @@ function drawPanel(ctx, f, x, y, right, K, title, t) {
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.7)';
   const hx = right ? bx + bw - 6 : bx + 6;
-  ctx.strokeText(String(Math.ceil(f.hp)), hx, by + bh / 2 + 1);
-  ctx.fillStyle = '#ffffff'; ctx.fillText(String(Math.ceil(f.hp)), hx, by + bh / 2 + 1);
+  const hpText = String(Math.round(f.hp * 10) / 10); // Pulse does 7.5, so HP can end in .5
+  ctx.strokeText(hpText, hx, by + bh / 2 + 1);
+  ctx.fillStyle = '#ffffff'; ctx.fillText(hpText, hx, by + bh / 2 + 1);
   ctx.restore();
 
   // --- mana bar
@@ -167,6 +179,8 @@ function drawPanel(ctx, f, x, y, right, K, title, t) {
   ctx.restore();
 
   // --- gem spell slots
+  const live = (c) => (c == null || typeof f.cost !== 'function' ? c : f.cost(c)); // crystal discount
+  const discounted = f.crystalT > 0;
   const slots = [
     { label: 'PULSE', cost: SPELLS.pulse?.cost, color: SPELLS.pulse?.color || '#c9a8ff', cd: f.cds?.pulse / (SPELLS.pulse?.cd || 1) },
     { label: 'SHIELD', cost: BARRIER.cost, color: BARRIER.color || '#7fe8ff', cd: f.barrierT > 0 ? 0 : (f.barrierCD || 0) / (BARRIER.cd || 1), active: f.barrierT > 0 },
@@ -174,6 +188,7 @@ function drawPanel(ctx, f, x, y, right, K, title, t) {
     { label: 'PYROKINESIS', cost: SPELLS.fireball?.cost, color: SPELLS.fireball?.color || '#ff8a3d', cd: f.cds?.fireball / (SPELLS.fireball?.cd || 1) },
   ];
   const gy = my + 30, step = 80, gr = 14;
+  for (const s of slots) s.cost = live(s.cost);
   slots.forEach((s, i) => {
     const idx = right ? i : i;
     const gx = right ? x + W - 34 - idx * step : x + 34 + idx * step;
@@ -215,7 +230,7 @@ function drawPanel(ctx, f, x, y, right, K, title, t) {
     ctx.fillText(s.active ? 'SHIELD UP' : s.label, gx, gy + gr + 17);
     ctx.font = `600 10px ${FONT.num}`;
     spacing(ctx, 0.5);
-    ctx.fillStyle = f.mana >= (s.cost ?? 0) ? '#8fb2ff' : '#ff8a8a';
+    ctx.fillStyle = f.mana < (s.cost ?? 0) ? '#ff8a8a' : discounted ? '#7ff0ff' : '#8fb2ff';
     ctx.fillText(`${s.cost ?? '–'}`, gx, gy + gr + 28);
     ctx.restore();
   });

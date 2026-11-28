@@ -22,7 +22,7 @@ Click **Start voice** and allow the microphone.
 ## Incantations (longer word = stronger spell)
 | Say | Tier | Effect |
 |---|---|---|
-| **Pulse** | 1 syllable | 15 mana, 5 dmg, fast, your lane only. |
+| **Pulse** | 1 syllable | 15 mana, 7.5 dmg, fast, your lane only. |
 | **Shield** | 1 syllable | 20 mana, absorbs the next 30 damage within 2 s (any spell; overflow gets through), 2 s cooldown. |
 | **Cascade** | 2 syllables | 35 mana, 15 dmg, homing, puts out Pyrokinesis. |
 | **Pyrokinesis** | big spell | 40 mana, 30 dmg fireball covering 2 lanes. |
@@ -34,7 +34,7 @@ Mana: 100 max, regenerates 8 per second.
 ## Arena and objective
 Each wizard has three ledges on their own side (low, high, top), giving three lanes across the void. Falling into the void costs nothing; you're recalled to your low ledge.
 
-Every 12 s a **rune** with 35 HP appears in the middle of the void in a random lane. Spells that hit it are spent on it. Whoever lands the **last hit** claims it: a mana refill, +15 HP, or an empowered next spell (+50% damage).
+Every 12 s a **rune** with 35 HP appears in the middle of the void in a random lane. Spells that hit it are spent on it. Whoever lands the **last hit** claims it: a **mana crystal** (every spell costs 10 less mana for 10 s), +15 HP, or an empowered next spell (+50% damage).
 
 ## CPU difficulty
 - **Novice**: Pulse only, slow reactions, never dodges.

@@ -42,7 +42,7 @@ function spotFor(side, lane) {
 // Spell book. Incantations get longer as spells get stronger.
 const SPELLS = {
   pulse: {
-    name: 'Pulse', incant: 'Pulse', cost: 15, dmg: 5, speed: 980, cast: 0.1, recover: 0.12, cd: 0.25,
+    name: 'Pulse', incant: 'Pulse', cost: 15, dmg: 7.5, speed: 980, cast: 0.1, recover: 0.12, cd: 0.25,
     kb: 140, hitstun: 0.15, halfW: 13, color: '#c9a8ff',
   },
   fireball: {
@@ -60,12 +60,16 @@ const BARRIER = { incant: 'Shield', color: '#7fe8ff', cost: 20, dur: 2.0, absorb
 const BEATS = { cascade: ['fireball', 'pulse'], fireball: ['pulse'], pulse: [] };
 const EMPOWER = 1.5;
 const FAMILIAR = { dur: 6, rate: 4, wave: 0.9 };
+// Mana crystal (from the mana rune): every spell costs `discount` less for `dur` seconds.
+const CRYSTAL = { discount: 10, dur: 10 };
+/** Damage / HP numbers can be fractional (Pulse does 7.5): show at most 2 decimals. */
+const fmtNum = (n) => String(Math.round(n * 100) / 100);
 
 // Objective: a rune floats in the middle of the void in one lane. Spells that hit it are
 // spent on it; whoever lands the last hit gets its power-up.
 const RUNE = { first: 6, every: 12, life: 18, arm: 0.8, hp: 35, r: 26 };
 const RUNE_TYPES = {
-  mana:  { label: 'MANA RUNE',    color: '#5aa9ff', text: 'Mana refilled' },
+  mana:  { label: 'MANA CRYSTAL', color: '#5aa9ff', text: `Spells cost ${CRYSTAL.discount} less for ${CRYSTAL.dur}s` },
   heal:  { label: 'HEALING RUNE', color: '#5ef09a', text: '+15 HP' },
   power: { label: 'POWER RUNE',   color: '#ffd23f', text: 'Next spell +50% damage' },
 };
@@ -128,6 +132,7 @@ class Fighter {
     this.vx = 0; this.vy = 0;
     this.facing = this.spawn.facing;
     this.hp = MAX_HP;
+    this.crystalT = 0;
     this.mana = MAX_MANA;
     this.onGround = true; this.ground = SPOTS[this.side][0];
     this.cast = null;
@@ -142,6 +147,8 @@ class Fighter {
   }
 
   get h() { return STAND_H; }
+  /** Mana cost of a spell for this wizard right now (the mana crystal knocks 10 off). */
+  cost(base) { return Math.max(0, base - (this.crystalT > 0 ? CRYSTAL.discount : 0)); }
   /** Platform level: 0 low, 1 high, 2 centre; -1 when falling below the stage. */
   get level() {
     if (this.onGround && this.ground) return this.ground.lane;
@@ -184,10 +191,10 @@ class Fighter {
       case 'barrier':
         if (this.barrierT > 0) return 'shield already up';
         if (this.barrierCD > 0) return `shield cooldown ${this.barrierCD.toFixed(1)}s`;
-        if (this.mana < BARRIER.cost) return `not enough mana for shield (${Math.floor(this.mana)})`;
+        if (this.mana < this.cost(BARRIER.cost)) return `not enough mana for shield (${Math.floor(this.mana)})`;
         if (this.hitstun > 0) return 'wait';
         if (this.cast && !this.cast.released) this.cast = null; // shield cancels an unreleased spell
-        this.mana -= BARRIER.cost;
+        this.mana -= this.cost(BARRIER.cost);
         this.barrierT = BARRIER.dur;
         this.shieldHp = BARRIER.absorb;
         game.chant(this, BARRIER.incant, BARRIER.color);
@@ -196,7 +203,7 @@ class Fighter {
       case 'fireball':
       case 'cascade': {
         const s = SPELLS[a.type];
-        if (this.mana < s.cost) return `not enough mana for ${s.incant.toLowerCase()} (${Math.floor(this.mana)}/${s.cost})`;
+        if (this.mana < this.cost(s.cost)) return `not enough mana for ${s.incant.toLowerCase()} (${Math.floor(this.mana)}/${this.cost(s.cost)})`;
         if (locked || this.cds[a.type] > 0) return 'wait';
         this.cast = { key: a.type, spell: s, t: 0, released: false };
         this.lastSpell = a.type;
@@ -224,6 +231,7 @@ class Fighter {
     this.prevY = this.y;
     this.anim += dt;
     this.mana = Math.min(MAX_MANA, this.mana + MANA_REGEN * dt);
+    this.crystalT = Math.max(0, this.crystalT - dt);
     for (const k in this.cds) this.cds[k] = Math.max(0, this.cds[k] - dt);
     this.barrierCD = Math.max(0, this.barrierCD - dt);
     this.teleCD = Math.max(0, this.teleCD - dt);
@@ -241,8 +249,8 @@ class Fighter {
       c.t += dt;
       if (!c.released && c.t >= s.cast) {
         c.released = true;
-        if (this.mana >= s.cost) {
-          this.mana -= s.cost;
+        if (this.mana >= this.cost(s.cost)) {
+          this.mana -= this.cost(s.cost);
           this.cds[c.key] = s.cd;
           game.spawnSpell(this, c.key);
         } else {
@@ -300,7 +308,7 @@ class CpuBrain {
     if (!me.onGround) return;
 
     const spare = me.mana - p.reserve;
-    const canShield = p.barrier > 0 && me.barrierCD <= 0 && me.barrierT <= 0 && me.mana >= BARRIER.cost;
+    const canShield = p.barrier > 0 && me.barrierCD <= 0 && me.barrierT <= 0 && me.mana >= me.cost(BARRIER.cost);
     // What an already-raised shield can still soak.
     const guard = me.barrierT > 0 ? me.shieldHp : 0;
 
@@ -315,7 +323,7 @@ class CpuBrain {
       const hits = s.kind === 'fireball' ? dist < 700 && s.lanes.includes(me.lane)
         : s.kind === 'cascade' ? dist < 320
         : dist < 460 && s.lane === me.lane;
-      if (hits) threats.push({ s, dist, eta: dist / SPELLS[s.kind].speed, dmg: Math.round(SPELLS[s.kind].dmg * s.mult) });
+      if (hits) threats.push({ s, dist, eta: dist / SPELLS[s.kind].speed, dmg: SPELLS[s.kind].dmg * s.mult });
     }
     const incoming = threats.reduce((n, t) => n + t.dmg, 0);
     if (threats.length && incoming > guard) {
@@ -325,7 +333,7 @@ class CpuBrain {
       if (fire) {
         // Decide once per fireball: extinguish it with Cascade (Grandmaster's first choice when
         // it can afford 35), otherwise shield it, otherwise step out of its lanes.
-        const canCounter = p.spells.includes('cascade') && me.mana >= SPELLS.cascade.cost && me.cds.cascade <= 0;
+        const canCounter = p.spells.includes('cascade') && me.mana >= me.cost(SPELLS.cascade.cost) && me.cds.cascade <= 0;
         let plan = this.plans.get(fire.s);
         if (!plan) {
           plan = canCounter && Math.random() < p.counter ? 'counter'
@@ -354,7 +362,7 @@ class CpuBrain {
       }
     }
 
-    const has = (k) => p.spells.includes(k) && me.cds[k] <= 0 && spare >= SPELLS[k].cost;
+    const has = (k) => p.spells.includes(k) && me.cds[k] <= 0 && spare >= me.cost(SPELLS[k].cost);
 
     // Objective: chip the rune and try to land the last hit.
     const rune = game.rune;
@@ -381,7 +389,7 @@ class CpuBrain {
     if (has('fireball') && foeInFire && !foeShielded && Math.random() < 0.35) { me.enqueue([{ type: 'fireball' }]); return; }
     if (has('cascade') && !foeShielded && Math.random() < 0.25) { me.enqueue([{ type: 'cascade' }]); return; }
     // Fireball users sometimes hold their pulses to bank the 40 mana a Pyrokinesis needs.
-    const hoard = p.spells.includes('fireball') && spare < SPELLS.fireball.cost && Math.random() < p.hoard;
+    const hoard = p.spells.includes('fireball') && spare < me.cost(SPELLS.fireball.cost) && Math.random() < p.hoard;
     if (sameLane && has('pulse') && !hoard) { me.enqueue([{ type: 'pulse' }]); return; }
     if (!sameLane && foe.level >= 0 && Math.random() < p.laneChase) {
       this.climbTo(Math.min(foe.level, p.maxLane)); return;
@@ -511,7 +519,7 @@ class Game {
   }
 
   hit(target, dir, s, mult, x, y) {
-    const raw = Math.round(s.dmg * mult);
+    const raw = s.dmg * mult;
     let dmg = raw;
     // An active shield soaks damage first; it breaks once its pool is spent.
     if (target.barrierT > 0 && target.shieldHp > 0) {
@@ -537,7 +545,7 @@ class Game {
     target.flash = 0.15;
     const big = dmg >= 20;
     this.shake = big ? 14 : 5;
-    this.popups.push({ x: target.x, y: target.y - 110, text: `-${dmg}`, life: 0.9, color: mult > 1 ? '#ffd23f' : big ? '#ff6a3d' : '#fff' });
+    this.popups.push({ x: target.x, y: target.y - 110, text: `-${fmtNum(dmg)}`, life: 0.9, color: mult > 1 ? '#ffd23f' : big ? '#ff6a3d' : '#fff' });
     this.sparks(x, y, s.color, big ? 24 : 10, dir);
     if (target.hp <= 0) this.ko(target);
   }
@@ -621,11 +629,11 @@ class Game {
       for (const p of ps) {
         if (p.dead || !this.rune || !overlap(this.spellBox(p), rb)) continue;
         p.dead = true;
-        const dmg = Math.round(SPELLS[p.kind].dmg * p.mult);
+        const dmg = SPELLS[p.kind].dmg * p.mult;
         rune.hp = Math.max(0, rune.hp - dmg);
         rune.flash = 0.12;
         this.sparks(rune.x, rune.y, SPELLS[p.kind].color, 10, Math.sign(p.vx));
-        this.popups.push({ x: rune.x, y: rune.y - 40, text: `-${dmg}`, life: 0.6, color: '#fff' });
+        this.popups.push({ x: rune.x, y: rune.y - 40, text: `-${fmtNum(dmg)}`, life: 0.6, color: '#fff' });
         if (rune.hp <= 0) this.claimRune(p.owner);
       }
     }
@@ -689,7 +697,7 @@ class Game {
   claimRune(f) {
     const r = this.rune;
     const t = RUNE_TYPES[r.type];
-    if (r.type === 'mana') f.mana = MAX_MANA;
+    if (r.type === 'mana') f.crystalT = CRYSTAL.dur;
     else if (r.type === 'heal') f.hp = Math.min(MAX_HP, f.hp + 15);
     else if (r.type === 'power') f.empowered = true;
     this.popups.push({ x: f.x, y: f.y - 130, text: t.text, life: 1.3, color: t.color });
@@ -900,7 +908,7 @@ function drawRune(r, t) {
   ctx.fillStyle = type.color;
   roundRect(bx, by, bw * (r.hp / RUNE.hp), 6, 3); ctx.fill();
   ctx.font = '700 10px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-  ctx.fillText(`${r.hp}`, r.x, by + 18);
+  ctx.fillText(fmtNum(r.hp), r.x, by + 18);
   ctx.restore();
 }
 
