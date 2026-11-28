@@ -1,0 +1,17 @@
+{
+  "name": "voice-wizards",
+  "version": "0.1.0",
+  "description": "A 2D wizard duel controlled by spoken incantations (browser speech recognition or Inworld STT)",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "engines": {
+    "node": ">=21"
+  }
+}
